@@ -5,6 +5,7 @@ import (
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsapigateway"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awsdynamodb"
 	"github.com/aws/aws-cdk-go/awscdk/v2/awslambda"
+	"github.com/aws/aws-cdk-go/awscdk/v2/awssecretsmanager"
 
 	"github.com/aws/constructs-go/constructs/v10"
 	"github.com/aws/jsii-runtime-go"
@@ -27,14 +28,27 @@ func NewAppStack(scope constructs.Construct, id string, props *AppStackProps) aw
 			Type: awsdynamodb.AttributeType_STRING,
 		},
 	})
+	// Secrets Manager generates the JWT signing key, so it never appears in the
+	// source or in the CloudFormation template.
+	jwtSecret := awssecretsmanager.NewSecret(stack, jsii.String("JwtSecret"), &awssecretsmanager.SecretProps{
+		Description: jsii.String("Signing key for go-aws access tokens"),
+		GenerateSecretString: &awssecretsmanager.SecretStringGenerator{
+			PasswordLength:     jsii.Number(64),
+			ExcludePunctuation: jsii.Bool(true),
+		},
+	})
 	lamdaFunc := awslambda.NewFunction(stack, jsii.String("first-lambda-go"), &awslambda.FunctionProps{
 		Runtime: awslambda.Runtime_PROVIDED_AL2023(),
 		Code:    awslambda.AssetCode_FromAsset(jsii.String("lamda/function.zip"), nil),
 		Handler: jsii.String("main"),
+		Environment: &map[string]*string{
+			"JWT_SECRET_ARN": jwtSecret.SecretArn(),
+		},
 	})
 	// this is cause lambda function does not know that the table exist
 	// with this we comunicate them
 	table.GrantReadWriteData(lamdaFunc)
+	jwtSecret.GrantRead(lamdaFunc, nil)
 
 	api := awsapigateway.NewRestApi(stack, jsii.String("myApiGateway"), &awsapigateway.RestApiProps{
 		DefaultCorsPreflightOptions: &awsapigateway.CorsOptions{

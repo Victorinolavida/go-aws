@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	appTypes "lamda/types"
 
@@ -16,6 +17,9 @@ type DynamoDBClient struct {
 }
 
 const TABLE_NAME = "userTable"
+
+// ErrUserNotFound is returned by GetUser when the username does not exist.
+var ErrUserNotFound = errors.New("user not found")
 
 type DB interface {
 	ExistUser(ctx context.Context, username string) (bool, error)
@@ -77,7 +81,7 @@ func (db DynamoDBClient) GetUser(ctx context.Context, username string) (appTypes
 	}
 
 	if result.Item == nil {
-		return user, fmt.Errorf("user not found")
+		return user, ErrUserNotFound
 	}
 	err = attributevalue.UnmarshalMap(result.Item, &user)
 	if err != nil {

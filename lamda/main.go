@@ -42,7 +42,7 @@ func main() {
 		case "/login":
 			return appLambda.ApiHandler.LoginUserHandler(ctx, request)
 		case "/protected":
-			return middleware.ValidateJWTMiddleware(ProtectedHandler)(request)
+			return middleware.ValidateJWTMiddleware(appLambda.JWTSecret, ProtectedHandler)(request)
 		default:
 			return events.APIGatewayProxyResponse{
 				Body:       "not found",

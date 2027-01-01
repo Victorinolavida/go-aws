@@ -8,6 +8,7 @@ I built this while following the go-aws course on Frontend Masters. It is a lear
 
 ```text
 Client ──> API Gateway (REST) ──> Lambda (Go, provided.al2023) ──> DynamoDB (userTable)
+                                                   └──> Secrets Manager (JWT signing key)
 ```
 
 | Resource | Details |
@@ -15,8 +16,9 @@ Client ──> API Gateway (REST) ──> Lambda (Go, provided.al2023) ──> D
 | API Gateway | REST API with `/register`, `/login`, and `/protected`, deployed to the `prod` stage |
 | Lambda | One Go binary that routes on the request path |
 | DynamoDB | `userTable`, with `username` as the partition key |
+| Secrets Manager | The JWT signing key, randomly generated on the first deployment |
 
-The stack also grants the function read and write access to the table.
+The stack also grants the function read and write access to the table and read access to the secret. The function loads the secret once, when it starts.
 
 ## Project structure
 
@@ -69,8 +71,8 @@ The API URL is printed as a stack output when the deployment finishes.
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/register` | Create a user; returns `409` if the username is taken |
-| POST | `/login` | Check the password and return an access token, valid for one hour |
-| GET | `/protected` | Example route that requires a valid token |
+| POST | `/login` | Check the password and return an access token, valid for one hour; returns `401` if the username or password is wrong |
+| GET | `/protected` | Example route that requires a valid token; returns `401` without one |
 
 Set `API_URL` to the stack output, without the trailing slash:
 
@@ -90,6 +92,12 @@ curl "$API_URL/protected" -H 'Authorization: Bearer <token>'
 # this is a secret path
 ```
 
+## Tests
+
+```sh
+cd lamda && go test ./...
+```
+
 ## Useful commands
 
 ```sh
@@ -103,8 +111,6 @@ cdk destroy   # delete the stack
 
 ## Limitations
 
-- The JWT secret is hard-coded in the source. Use AWS Secrets Manager or similar for anything real.
-- Access tokens are written to the function's logs on login.
-- Some handlers return a Go error along with the response, for example on a wrong password or an invalid token. Lambda treats that as a failed invocation, so API Gateway responds with `502` instead of the intended `400` or `401`.
+- The JWT signing key is not rotated automatically. After changing it, running function instances keep the old key until they restart.
 - CORS allows any origin.
-- There are no automated tests yet.
+- Automated tests cover login, registration errors, and the JWT middleware, but not DynamoDB access or the CDK stack.
