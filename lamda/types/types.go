@@ -1,7 +1,6 @@
 package types
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -33,7 +32,7 @@ func ValidatePassword(hashedPassword, plainTextPassword string) error {
 	return bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(plainTextPassword))
 }
 
-func CreateToken(user User) string {
+func CreateToken(user User, secret []byte) (string, error) {
 	now := time.Now()
 	validUntil := now.Add(1 * time.Hour).Unix()
 
@@ -47,11 +46,5 @@ func CreateToken(user User) string {
 		claims,
 		nil,
 	)
-	secret := "this_is_a_super_secure_secret"
-	tokeString, err := token.SignedString([]byte(secret))
-	if err != nil {
-		fmt.Printf("error %v\n", err)
-		return ""
-	}
-	return tokeString
+	return token.SignedString(secret)
 }

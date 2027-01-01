@@ -12,7 +12,7 @@ import (
 
 type nextFunc func(events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error)
 
-func ValidateJWTMiddleware(next nextFunc) nextFunc {
+func ValidateJWTMiddleware(secret []byte, next nextFunc) nextFunc {
 	return func(request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
 
 		tokenString := extractTokenFromHeaders(request.Headers)
@@ -23,12 +23,12 @@ func ValidateJWTMiddleware(next nextFunc) nextFunc {
 			}, nil
 		}
 
-		claims, err := parseToken(tokenString)
+		claims, err := parseToken(tokenString, secret)
 		if err != nil {
 			return events.APIGatewayProxyResponse{
 				Body:       "user unauthorized",
 				StatusCode: http.StatusUnauthorized,
-			}, err
+			}, nil
 		}
 		expires := int64(claims["expires"].(float64))
 		if time.Now().Unix() > expires {
@@ -49,16 +49,16 @@ func extractTokenFromHeaders(headers map[string]string) string {
 	}
 	splitToken := strings.Split(authHeader, "Bearer ")
 	if len(splitToken) != 2 {
-		fmt.Printf("can not finde token: %v", authHeader)
+		// do not log the header: it may contain a token
+		fmt.Println("malformed Authorization header")
 		return ""
 	}
 	return splitToken[1]
 }
 
-func parseToken(tokenString string) (jwt.MapClaims, error) {
+func parseToken(tokenString string, secret []byte) (jwt.MapClaims, error) {
 	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (any, error) {
-		secret := "this_is_a_super_secure_secret"
-		return []byte(secret), nil
+		return secret, nil
 	})
 	if err != nil {
 		return jwt.MapClaims{}, err
